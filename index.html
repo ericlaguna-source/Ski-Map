@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Bear Valley Ski Tracker</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>
+:root{--g:rgba(16,24,32,.86);--ln:rgba(255,255,255,.14);--tx:#eef3f7;--mut:#9fb0be;--acc:#ff3fb8;--ez:cubic-bezier(.3,1.4,.5,1)}
+*{box-sizing:border-box}html,body{height:100%;margin:0;background:#0b1117;color:var(--tx);font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+#map{position:absolute;inset:0}.g{background:var(--g);backdrop-filter:blur(10px);border:1px solid var(--ln);border-radius:14px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+#bar{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));left:10px;right:10px;display:flex;gap:8px;align-items:center;pointer-events:none}#bar>*{pointer-events:auto}
+.ib{width:40px;height:40px;display:grid;place-items:center;font-size:18px}
+.pills{position:relative;display:flex;padding:3px}.pills button{position:relative;z-index:1;padding:7px 14px;border-radius:11px;color:var(--mut);transition:color .2s}.pills button.on{color:#fff}
+.pill{position:absolute;top:3px;bottom:3px;left:3px;width:calc(50% - 3px);background:var(--acc);border-radius:11px;transition:transform .35s var(--ez)}
+.search{margin-left:auto;display:flex;align-items:center;width:40px;height:40px;overflow:hidden;transition:width .35s var(--ez);position:relative}.search:focus-within{width:min(240px,62vw)}
+.search span{flex:none;width:40px;text-align:center}.search input{flex:1;min-width:0;background:none;border:0;color:inherit;font:inherit;outline:0}
+#res{position:absolute;top:50px;right:0;width:min(240px,62vw);display:none;padding:4px;max-height:40vh;overflow:auto}#res button{display:block;width:100%;text-align:left;padding:8px 10px;border-radius:8px}#res button:hover{background:#ffffff14}
+#menu{position:absolute;top:calc(58px + env(safe-area-inset-top,0px));left:10px;width:210px;padding:8px;transform:scale(.4);opacity:0;pointer-events:none;transition:transform .3s var(--ez),opacity .2s}#menu.open{transform:none;opacity:1;pointer-events:auto}
+.row{display:flex;align-items:center;justify-content:space-between;padding:8px 6px;gap:8px}
+.sw{position:relative;flex:none;width:44px;height:26px;border-radius:13px;background:#ffffff26;transition:background .2s;cursor:pointer}.sw input{display:none}
+.sw i{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:10px;background:#fff;transition:left .3s var(--ez),width .15s}.sw:active i{width:28px}
+.sw:has(input:checked){background:var(--acc)}.sw:has(input:checked) i{left:21px}.sw:has(input:checked):active i{left:15px}
+#sheet{position:absolute;left:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));width:320px;max-width:calc(100% - 20px);max-height:44vh;display:flex;flex-direction:column}
+#sheet h2{margin:0;font-size:14px;padding:10px 12px 4px}#sum{color:var(--mut);font-size:12px;padding:0 12px}#days{overflow:auto;padding:4px 6px}
+.day .s{color:var(--mut);font-size:12px}.hold{position:relative;overflow:hidden;margin:6px;padding:9px;border-radius:10px;border:1px solid var(--ln);color:var(--mut);user-select:none;touch-action:none}
+.hold b{position:absolute;inset:0;width:0;background:#e5484d88}.hold span{position:relative}.hold.go b{width:100%;transition:width .8s linear}
+#wx{position:absolute;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));width:230px;padding:12px}#wx h3{margin:0 0 6px;font-size:13px;color:var(--mut)}
+.sk{height:14px;margin:8px 0;border-radius:7px;background:linear-gradient(90deg,#ffffff10,#ffffff28,#ffffff10) 0 0/200% 100%;animation:sh 1.2s infinite}@keyframes sh{to{background-position:-200% 0}}
+#wc{opacity:0;transition:opacity .4s}#wc.show{opacity:1}.big{font-size:26px;font-weight:600}.d5{display:grid;grid-template-columns:1fr auto auto;gap:2px 10px;font-size:12px;color:var(--mut);margin-top:6px}
+#rf{position:relative;overflow:hidden;width:100%;margin-top:8px;padding:8px;border-radius:10px;background:#ffffff14}#rf b{position:absolute;inset:0;width:0;background:var(--acc)}#rf span{position:relative}
+.mapboxgl-popup,.maplibregl-popup-content{color:#111}
+@media(max-width:720px){#wx{display:none}#sheet{width:calc(100% - 20px)}}
+</style></head><body>
+<div id="map"></div>
+<div id="bar">
+ <button id="mb" class="g ib" aria-label="Layers">☰</button>
+ <div class="g pills" id="bm"><div class="pill"></div><button class="on" data-m="sat">Satellite</button><button data-m="topo">Topo</button></div>
+ <button id="tilt" class="g ib" aria-label="Toggle 3D">3D</button>
+ <div class="g search" id="sr"><span>🔍</span><input id="q" placeholder="Search trails" autocomplete="off"><div id="res" class="g"></div></div>
+</div>
+<div id="menu" class="g">
+ <label class="row">Trails<span class="sw"><input type="checkbox" id="lt" checked><i></i></span></label>
+ <label class="row">Trail names<span class="sw"><input type="checkbox" id="ln" checked><i></i></span></label>
+ <label class="row">Color by speed<span class="sw"><input type="checkbox" id="ls"><i></i></span></label>
+ <label class="row">Terrain relief<span class="sw"><input type="checkbox" id="lr" checked><i></i></span></label>
+</div>
+<div id="sheet" class="g"><h2 style="display:flex;justify-content:space-between;align-items:center">Ski days<button id="imp" style="background:var(--acc);color:#fff;border-radius:9px;padding:5px 10px;font-size:12px">+ Add KMZ</button></h2><input id="fi" type="file" accept=".kmz,.kml" multiple hidden><div id="sum"></div><div id="days"></div><div class="hold" id="hd"><b></b><span>Hold to hide all days</span></div></div>
+<div id="lg" class="g" style="position:absolute;right:10px;top:calc(60px + env(safe-area-inset-top,0px));padding:8px 10px;font-size:11px;display:none;color:var(--mut)"><div style="width:150px;height:8px;border-radius:4px;background:linear-gradient(90deg,#3b82f6,#22d3ee,#a3e635,#facc15,#ef4444)"></div><div style="display:flex;justify-content:space-between;margin-top:3px"><span>0</span><span>15</span><span>30</span><span>45+ mph</span></div></div>
+<div id="wx" class="g"><h3>Bear Valley forecast</h3>
+ <div id="sk"><div class="sk"></div><div class="sk" style="width:70%"></div><div class="sk"></div></div>
+ <div id="wc"></div><button id="rf"><b></b><span>Refresh forecast</span></button></div>
+<script>
+const $=id=>document.getElementById(id);let D,map,on=new Set();
+const EMPTY={type:'FeatureCollection',features:[]};
+const hav=(a,b)=>{const r=Math.PI/180,x=(b[0]-a[0])*r*Math.cos(a[1]*r),y=(b[1]-a[1])*r;return Math.hypot(x,y)*3958.8};
+const mi=l=>l.reduce((s,p,i)=>i?s+hav(l[i-1],p):0,0);
+fetch('data.json').then(r=>r.json()).then(d=>{D=d;load();D.days.forEach(x=>on.add(x[0]));start()});
+function start(){
+ map=new maplibregl.Map({container:'map',center:[-120.04,38.49],zoom:13.5,pitch:60,bearing:-20,maxPitch:80,
+  style:{version:8,glyphs:'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',sources:{
+   sat:{type:'raster',tileSize:256,maxzoom:19,tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],attribution:'Imagery © Esri'},
+   topo:{type:'raster',tileSize:256,maxzoom:17,tiles:['https://tile.opentopomap.org/{z}/{x}/{y}.png'],attribution:'© OpenTopoMap, OpenStreetMap contributors'},
+   dem:{type:'raster-dem',encoding:'terrarium',tileSize:256,maxzoom:15,tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],attribution:'Terrain: Mapzen / AWS'}},
+  layers:[{id:'sat',type:'raster',source:'sat'},{id:'topo',type:'raster',source:'topo',layout:{visibility:'none'}},
+   {id:'hill',type:'hillshade',source:'dem',paint:{'hillshade-exaggeration':.35}}]}});
+ map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'bottom-right');
+ map.on('load',()=>{
+  map.setTerrain({source:'dem',exaggeration:1.3});
+  const tn=[...new Map(D.trails.map(t=>[t.slice(0,3)[0],t])).values()];
+  map.addSource('t',{type:'geojson',data:{type:'FeatureCollection',features:D.trails.map(t=>({type:'Feature',properties:{n:t[0],s:t[1]},geometry:{type:'LineString',coordinates:t[2]}}))}});
+  map.addSource('r',{type:'geojson',data:{type:'FeatureCollection',features:rf()}});
+  const col=['match',['get','s'],'green','#3ddc6e','blue','#4ea5ff','black','#161616','#aab4bd'];
+  map.addLayer({id:'tc',type:'line',source:'t',paint:{'line-color':'#fff','line-width':5,'line-opacity':.8}});
+  map.addLayer({id:'tl',type:'line',source:'t',paint:{'line-color':col,'line-width':2.5}});
+  map.addLayer({id:'rn',type:'line',source:'r',paint:{'line-color':'#ff3fb8','line-width':3,'line-opacity':.7}});
+  map.addLayer({id:'tn',type:'symbol',source:'t',layout:{'symbol-placement':'line','text-field':['get','n'],'text-font':['Open Sans Regular'],'text-size':12},paint:{'text-color':'#fff','text-halo-color':'#000','text-halo-width':1.5}});
+  ['rn','sp'].forEach(L=>map.on('click',L,e=>{const p=e.features[0].properties,r=D.days.find(x=>x[0]==p.d)[1].find(x=>x[0]==p.n),s=r[2][0].length>2?st(r[2]):null;new maplibregl.Popup().setLngLat(e.lngLat).setHTML(`<b>${new Date(p.d+'T12:00').toDateString()}</b><br>Run ${p.n}: ${p.l}${s?`<br>Top ${s.top.toFixed(0)} mph · avg ${s.avg.toFixed(0)} mph · ${Math.round(s.vert*3.281)} ft vert`:''}`).addTo(map)}));
+  map.on('click','tl',e=>{if(map.queryRenderedFeatures(e.point,{layers:['rn']}).length)return;new maplibregl.Popup().setLngLat(e.lngLat).setHTML(`<b>${e.features[0].properties.n}</b>`).addTo(map)});
+  ['rn','sp','tl'].forEach(l=>{map.on('mouseenter',l,()=>map.getCanvas().style.cursor='pointer');map.on('mouseleave',l,()=>map.getCanvas().style.cursor='')});
+  filt();addSpeed();});
+ buildDays();ui();wx();}
+
+function sum(){const a=D.days.filter(x=>on.has(x[0]));$('sum').textContent=`${a.length} of ${D.days.length} days · ${a.reduce((n,x)=>n+x[1].length,0)} runs`}
+function ui(){
+ const bm=$('bm'),pill=bm.querySelector('.pill');bm.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{bm.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));pill.style.transform=`translateX(${i*100}%)`;map.setLayoutProperty('sat','visibility',b.dataset.m=='sat'?'visible':'none');map.setLayoutProperty('topo','visibility',b.dataset.m=='topo'?'visible':'none')});
+ const mb=$('mb'),menu=$('menu');mb.onclick=e=>{const r=mb.getBoundingClientRect(),m=menu.getBoundingClientRect();menu.style.transformOrigin=`${r.left+r.width/2-m.left}px ${r.top+r.height/2-m.top}px`;menu.classList.toggle('open')};
+ $('ls').onchange=e=>{spd=e.target.checked;$('lg').style.display=spd?'block':'none';filt()};
+ const vis=(ls,v)=>ls.forEach(l=>map.setLayoutProperty(l,'visibility',v?'visible':'none'));
+ $('lt').onchange=e=>vis(['tc','tl','tn'],e.target.checked);$('ln').onchange=e=>vis(['tn'],e.target.checked);$('lr').onchange=e=>vis(['hill'],e.target.checked);
+ const t=$('tilt');let flat=false;t.onclick=()=>{flat=!flat;map.easeTo({pitch:flat?0:60,duration:700});t.textContent=flat?'2D':'3D'};
+ [t,mb].forEach(b=>{b.onpointermove=e=>{const r=b.getBoundingClientRect();b.style.transform=`translate(${(e.clientX-r.left-r.width/2)*.3}px,${(e.clientY-r.top-r.height/2)*.3}px)`};b.onpointerleave=()=>b.style.transform='';b.style.transition='transform .25s var(--ez)'});
+ const names=[...new Set(D.trails.map(t=>t[0]))].sort(),q=$('q'),res=$('res');
+ q.oninput=()=>{const v=q.value.toLowerCase(),m=v?names.filter(n=>n.toLowerCase().includes(v)).slice(0,8):[];res.style.display=m.length?'block':'none';res.innerHTML=m.map(n=>`<button>${n}</button>`).join('');res.querySelectorAll('button').forEach(b=>b.onpointerdown=()=>{const t=D.trails.find(x=>x[0]==b.textContent),c=t[2][t[2].length>>1];map.flyTo({center:c,zoom:15.5,duration:1400});q.value=b.textContent;res.style.display='none'})};
+ q.onblur=()=>setTimeout(()=>res.style.display='none',200);
+ const h=$('hd');let tm;const st=()=>{h.classList.add('go');tm=setTimeout(()=>{on.clear();buildDays();filt();h.classList.remove('go')},800)},en=()=>{clearTimeout(tm);h.classList.remove('go')};h.onpointerdown=st;h.onpointerup=h.onpointerleave=en;
+}
+async function wx(){const b=$('rf'),bar=b.querySelector('b'),tx=b.querySelector('span');$('sk').style.display='block';$('wc').classList.remove('show');tx.textContent='Updating…';bar.style.transition='width 1.2s';bar.style.width='85%';
+ try{const u='https://api.open-meteo.com/v1/forecast?latitude=38.49&longitude=-120.04&elevation=2300&current=temperature_2m,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,snowfall_sum&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=America/Los_Angeles&forecast_days=5',j=await(await fetch(u)).json(),d=j.daily;
+ $('wc').innerHTML=`<div class="big">${Math.round(j.current.temperature_2m)}°F</div><div class="s" style="color:var(--mut)">Wind ${Math.round(j.current.wind_speed_10m)} mph</div><div class="d5">${d.time.map((t,i)=>`<span>${new Date(t+'T12:00').toLocaleDateString(undefined,{weekday:'short'})}</span><span>${Math.round(d.temperature_2m_max[i])}°/${Math.round(d.temperature_2m_min[i])}°</span><span>${d.snowfall_sum[i]}"❄</span>`).join('')}</div>`;
+ $('sk').style.display='none';requestAnimationFrame(()=>$('wc').classList.add('show'));tx.textContent='Updated ✓'}catch(e){$('sk').style.display='none';$('wc').innerHTML='Forecast unavailable';$('wc').classList.add('show');tx.textContent='Try again'}
+ bar.style.width='100%';setTimeout(()=>{bar.style.transition='none';bar.style.width='0';tx.textContent='Refresh forecast'},1500)}
+
+let spd=false,GI,TL;
+const X=(a,b)=>[a*111320*Math.cos(38.49*Math.PI/180),b*110540];
+const dense=(ll,step)=>{const o=[];for(let i=1;i<ll.length;i++){const a=X(ll[i-1][0],ll[i-1][1]),b=X(ll[i][0],ll[i][1]),d=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.floor(d/step)),h=Math.atan2(b[1]-a[1],b[0]-a[0]);for(let j=0;j<n;j++){const t=(j+.5)/n;o.push({x:a[0]+(b[0]-a[0])*t,y:a[1]+(b[1]-a[1])*t,h,w:d/n})}}return o};
+function idx(){if(GI)return;GI={};TL=D.trails.map(()=>0);D.trails.forEach((t,i)=>dense(t[2],5).forEach(p=>{TL[i]+=p.w;const k=Math.round(p.x/40)+','+Math.round(p.y/40);(GI[k]=GI[k]||[]).push([p.x,p.y,p.h,i])}))}
+function label(ll){idx();const cov={},ord=[];dense(ll,8).forEach(p=>{let bd=35,bi=-1;const cx=Math.round(p.x/40),cy=Math.round(p.y/40);for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)(GI[(cx+a)+','+(cy+b)]||[]).forEach(q=>{const d=Math.hypot(q[0]-p.x,q[1]-p.y);if(d<bd&&Math.abs(Math.cos(p.h-q[2]))>.5){bd=d;bi=q[3]}});if(bi>=0){cov[bi]=(cov[bi]||0)+p.w;if(!ord.includes(bi))ord.push(bi)}});
+ const n=[...new Set(ord.filter(i=>cov[i]>=Math.min(140,.7*TL[i])&&cov[i]>=.4*TL[i]).map(i=>D.trails[i][0]))];return n.length?n.join(' → '):'no mapped trail'}
+const sp=r=>r.map((p,i)=>{const a=r[Math.max(0,i-1)],b=r[Math.min(r.length-1,i+1)],dt=b[3]-a[3];return dt>0?Math.min(70,hav(a,b)*3600/dt):0});
+function st(r){const v=sp(r);let vert=0;for(let i=1;i<r.length;i++)if(r[i-1][2]-r[i][2]>0)vert+=r[i-1][2]-r[i][2];return{top:Math.max(...v),avg:mi(r)*3600/Math.max(1,r[r.length-1][3]),vert}}
+const rf=()=>D.days.flatMap(([d,rs])=>rs.map(([n,l,c])=>({type:'Feature',properties:{d,n,l,t:c[0].length>2?1:0},geometry:{type:'LineString',coordinates:c.map(p=>[p[0],p[1]])}})));
+const sf=()=>D.days.flatMap(([d,rs])=>rs.filter(r=>r[2][0].length>2).flatMap(([n,l,c])=>{const v=sp(c);return c.slice(1).map((p,i)=>({type:'Feature',properties:{d,n,l,v:(v[i]+v[i+1])/2},geometry:{type:'LineString',coordinates:[[c[i][0],c[i][1]],[p[0],p[1]]]}}))}));
+function addSpeed(){map.addSource('sp',{type:'geojson',data:{type:'FeatureCollection',features:sf()}});map.addLayer({id:'sp',type:'line',source:'sp',layout:{'line-cap':'round'},paint:{'line-width':4.5,'line-color':['interpolate',['linear'],['get','v'],0,'#3b82f6',15,'#22d3ee',25,'#a3e635',35,'#facc15',45,'#ef4444']}},'tn');filt()}
+function filt(){if(!map.getLayer('rn'))return;const f=['in',['get','d'],['literal',[...on]]];map.setFilter('rn',spd?['all',f,['==',['get','t'],0]]:f);map.setFilter('sp',f);map.setLayoutProperty('sp','visibility',spd?'visible':'none')}
+function refresh(){map.getSource('r').setData({type:'FeatureCollection',features:rf()});map.getSource('sp').setData({type:'FeatureCollection',features:sf()});buildDays();filt()}
+function buildDays(){const el=$('days');el.innerHTML='';D.days.forEach(([d,rs])=>{const m=rs.reduce((s,r)=>s+mi(r[2]),0),T=rs.filter(r=>r[2][0].length>2).map(r=>st(r[2])),x=T.length?` · top ${Math.max(...T.map(s=>s.top)).toFixed(0)} mph · ${Math.round(T.reduce((s,a)=>s+a.vert,0)*3.281).toLocaleString()} ft`:'';
+ const l=document.createElement('label');l.className='row day';l.innerHTML=`<span>${new Date(d+'T12:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})}<br><span class="s">${rs.length} runs · ${m.toFixed(1)} mi${x}</span></span><span class="sw"><input type="checkbox" ${on.has(d)?'checked':''}><i></i></span>`;
+ l.querySelector('input').onchange=e=>{e.target.checked?on.add(d):on.delete(d);sum();filt()};el.appendChild(l)});sum()}
+const load=()=>{try{JSON.parse(localStorage.getItem('bv_imports')||'[]').forEach(add)}catch(e){}};
+function add(day){D.days=D.days.filter(x=>x[0]!=day[0]);D.days.push(day);D.days.sort((a,b)=>a[0]<b[0]?-1:1);on.add(day[0])}
+async function imp(files){const got=[],b=$('imp');b.textContent='Reading…';
+ for(const f of files){try{let s;if(/\.kmz$/i.test(f.name)){const z=await JSZip.loadAsync(f);s=await z.file(Object.keys(z.files).find(n=>/\.kml$/i.test(n))).async('string')}else s=await f.text();
+  const x=new DOMParser().parseFromString(s,'text/xml'),by={};
+  [...x.getElementsByTagName('Placemark')].forEach(p=>{const nm=p.getElementsByTagName('name')[0]?.textContent||'',m=nm.match(/^Run (\d+)/);if(!m)return;const w=[...p.getElementsByTagName('when')].map(e=>e.textContent),c=[...p.getElementsByTagName('gx:coord')].map(e=>e.textContent.trim().split(/\s+/).map(Number));if(c.length<2||!w.length)return;
+   const t0=Date.parse(w[0]),pts=c.map((q,i)=>[+q[0].toFixed(5),+q[1].toFixed(5),Math.round(q[2]||0),Math.round((Date.parse(w[i]||w[w.length-1])-t0)/1000)]);(by[w[0].slice(0,10)]=by[w[0].slice(0,10)]||[]).push([+m[1],label(pts),pts])});
+  Object.entries(by).forEach(([d,rs])=>got.push([d,rs]))}catch(e){console.error(e)}}
+ if(got.length){got.forEach(add);try{localStorage.setItem('bv_imports',JSON.stringify([...JSON.parse(localStorage.getItem('bv_imports')||'[]').filter(o=>!got.some(g=>g[0]==o[0])),...got]))}catch(e){}refresh();b.textContent=`Added ${got.length} day${got.length>1?'s':''} ✓`}else b.textContent='No runs found';setTimeout(()=>b.textContent='+ Add KMZ',2200)}
+$('imp').onclick=()=>$('fi').click();$('fi').onchange=e=>{imp([...e.target.files]);e.target.value=''};
+addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();imp([...e.dataTransfer.files])});
+$('rf').onclick=wx;
+</script></body></html>
