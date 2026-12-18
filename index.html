@@ -31,8 +31,11 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 #rf{position:relative;overflow:hidden;width:100%;margin-top:8px;padding:8px;border-radius:10px;background:#ffffff14}#rf b{position:absolute;inset:0;width:0;background:var(--acc)}#rf span{position:relative}
 .mapboxgl-popup,.maplibregl-popup-content{color:#111}
 @media(max-width:720px){#wx{display:none}#sheet{width:calc(100% - 20px)}}
+#wcv{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.pills.eq button{flex:1}
+#fc{position:absolute;left:50%;transform:translateX(-50%);top:calc(58px + env(safe-area-inset-top,0px));width:340px;max-width:calc(100% - 20px);padding:10px 12px}#fc .t{display:flex;justify-content:space-between;align-items:baseline;gap:8px}#fc .s{color:var(--mut);font-size:12px;margin-top:4px}#menu{z-index:5}
+@media(max-width:720px){#fc{top:calc(104px + env(safe-area-inset-top,0px))}}
 </style></head><body>
-<div id="map"></div>
+<div id="map"></div><canvas id="wcv"></canvas>
 <div id="bar">
  <button id="mb" class="g ib" aria-label="Layers">☰</button>
  <div class="g pills" id="bm"><div class="pill"></div><button class="on" data-m="sat">Satellite</button><button data-m="topo">Topo</button></div>
@@ -42,10 +45,14 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 <div id="menu" class="g">
  <label class="row">Trails<span class="sw"><input type="checkbox" id="lt" checked><i></i></span></label>
  <label class="row">Trail names<span class="sw"><input type="checkbox" id="ln" checked><i></i></span></label>
+ <label class="row">Wind<span class="sw"><input type="checkbox" id="lw"><i></i></span></label>
+ <label class="row">Sun shading<span class="sw"><input type="checkbox" id="lsun"><i></i></span></label>
  <label class="row">Color by speed<span class="sw"><input type="checkbox" id="ls"><i></i></span></label>
  <label class="row">Terrain relief<span class="sw"><input type="checkbox" id="lr" checked><i></i></span></label>
 </div>
 <div id="sheet" class="g"><h2 style="display:flex;justify-content:space-between;align-items:center">Ski days<button id="imp" style="background:var(--acc);color:#fff;border-radius:9px;padding:5px 10px;font-size:12px">+ Add KMZ</button></h2><input id="fi" type="file" accept=".kmz,.kml" multiple hidden><div id="sum"></div><div id="days"></div><div class="hold" id="hd"><b></b><span>Hold to hide all days</span></div></div>
+<div id="fc" class="g"><div class="t"><b id="ft">Loading forecast…</b><span id="sa" style="display:inline-block;transition:transform .5s var(--ez)">➤</span></div><input type="range" id="tm" min="0" max="47" value="0" style="width:100%;accent-color:var(--acc);margin:6px 0 2px"><div class="g pills eq" id="wh" style="display:none;margin-top:6px"><div class="pill" style="width:calc((100% - 6px)/3)"></div><button class="on">Surface</button><button>80 m</button><button>180 m</button></div><div class="s" id="fs"></div></div>
+<div id="err" style="position:absolute;left:10px;right:10px;bottom:calc(50% - 20px);display:none;background:#7a1620;color:#fff;border-radius:10px;padding:8px 12px;font-size:12px;z-index:9"></div>
 <div id="lg" class="g" style="position:absolute;right:10px;top:calc(60px + env(safe-area-inset-top,0px));padding:8px 10px;font-size:11px;display:none;color:var(--mut)"><div style="width:150px;height:8px;border-radius:4px;background:linear-gradient(90deg,#3b82f6,#22d3ee,#a3e635,#facc15,#ef4444)"></div><div style="display:flex;justify-content:space-between;margin-top:3px"><span>0</span><span>15</span><span>30</span><span>45+ mph</span></div></div>
 <div id="wx" class="g"><h3>Bear Valley forecast</h3>
  <div id="sk"><div class="sk"></div><div class="sk" style="width:70%"></div><div class="sk"></div></div>
@@ -55,17 +62,18 @@ const $=id=>document.getElementById(id);let D,map,on=new Set();
 const EMPTY={type:'FeatureCollection',features:[]};
 const hav=(a,b)=>{const r=Math.PI/180,x=(b[0]-a[0])*r*Math.cos(a[1]*r),y=(b[1]-a[1])*r;return Math.hypot(x,y)*3958.8};
 const mi=l=>l.reduce((s,p,i)=>i?s+hav(l[i-1],p):0,0);
-fetch('data.json').then(r=>r.json()).then(d=>{D=d;load();D.days.forEach(x=>on.add(x[0]));start()});
+fetch('data.json').then(r=>{if(!r.ok)throw Error('data.json not found ('+r.status+')');return r.json()}).then(d=>{D=d;load();D.days.forEach(x=>on.add(x[0]));start()}).catch(e=>{const x=$('err');x.style.display='block';x.textContent='Problem: '+e.message});
 function start(){
- map=new maplibregl.Map({container:'map',center:[-120.04,38.49],zoom:13.5,pitch:60,bearing:-20,maxPitch:80,
+ map=new maplibregl.Map({container:'map',bounds:[[-120.072,38.474],[-120.034,38.502]],fitBoundsOptions:{padding:{top:140,bottom:230,left:24,right:24},pitch:60,bearing:-20},pitch:60,bearing:-20,maxPitch:80,boxZoom:false,
   style:{version:8,glyphs:'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',sources:{
    sat:{type:'raster',tileSize:256,maxzoom:19,tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],attribution:'Imagery © Esri'},
    topo:{type:'raster',tileSize:256,maxzoom:17,tiles:['https://tile.opentopomap.org/{z}/{x}/{y}.png'],attribution:'© OpenTopoMap, OpenStreetMap contributors'},
    dem:{type:'raster-dem',encoding:'terrarium',tileSize:256,maxzoom:15,tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],attribution:'Terrain: Mapzen / AWS'}},
   layers:[{id:'sat',type:'raster',source:'sat'},{id:'topo',type:'raster',source:'topo',layout:{visibility:'none'}},
-   {id:'hill',type:'hillshade',source:'dem',paint:{'hillshade-exaggeration':.35}}]}});
+   {id:'hill',type:'hillshade',source:'dem',paint:{'hillshade-exaggeration':.35,'hillshade-illumination-anchor':'map','hillshade-shadow-color':'#0a0a2a','hillshade-highlight-color':'#fff2c8'}}]}});
+ const er=m=>{const e=$('err');e.style.display='block';e.textContent='Problem: '+m};map.on('error',e=>{const m=(e.error&&e.error.message)||'unknown';if(!/glyph|font|pbf|tile/i.test(m))er(m);console.error(e.error)});addEventListener('error',e=>er(e.message));
  map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'bottom-right');
- map.on('load',()=>{
+ map.once('style.load',()=>{
   map.setTerrain({source:'dem',exaggeration:1.3});
   const tn=[...new Map(D.trails.map(t=>[t.slice(0,3)[0],t])).values()];
   map.addSource('t',{type:'geojson',data:{type:'FeatureCollection',features:D.trails.map(t=>({type:'Feature',properties:{n:t[0],s:t[1]},geometry:{type:'LineString',coordinates:t[2]}}))}});
@@ -74,11 +82,11 @@ function start(){
   map.addLayer({id:'tc',type:'line',source:'t',paint:{'line-color':'#fff','line-width':5,'line-opacity':.8}});
   map.addLayer({id:'tl',type:'line',source:'t',paint:{'line-color':col,'line-width':2.5}});
   map.addLayer({id:'rn',type:'line',source:'r',paint:{'line-color':'#ff3fb8','line-width':3,'line-opacity':.7}});
-  map.addLayer({id:'tn',type:'symbol',source:'t',layout:{'symbol-placement':'line','text-field':['get','n'],'text-font':['Open Sans Regular'],'text-size':12},paint:{'text-color':'#fff','text-halo-color':'#000','text-halo-width':1.5}});
+  map.addLayer({id:'tn',type:'symbol',source:'t',layout:{'symbol-placement':'line','text-field':['get','n'],'text-font':['Open Sans Regular','Arial Unicode MS Regular'],'text-size':12},paint:{'text-color':'#fff','text-halo-color':'#000','text-halo-width':1.5}});
   ['rn','sp'].forEach(L=>map.on('click',L,e=>{const p=e.features[0].properties,r=D.days.find(x=>x[0]==p.d)[1].find(x=>x[0]==p.n),s=r[2][0].length>2?st(r[2]):null;new maplibregl.Popup().setLngLat(e.lngLat).setHTML(`<b>${new Date(p.d+'T12:00').toDateString()}</b><br>Run ${p.n}: ${p.l}${s?`<br>Top ${s.top.toFixed(0)} mph · avg ${s.avg.toFixed(0)} mph · ${Math.round(s.vert*3.281)} ft vert`:''}`).addTo(map)}));
   map.on('click','tl',e=>{if(map.queryRenderedFeatures(e.point,{layers:['rn']}).length)return;new maplibregl.Popup().setLngLat(e.lngLat).setHTML(`<b>${e.features[0].properties.n}</b>`).addTo(map)});
   ['rn','sp','tl'].forEach(l=>{map.on('mouseenter',l,()=>map.getCanvas().style.cursor='pointer');map.on('mouseleave',l,()=>map.getCanvas().style.cursor='')});
-  filt();addSpeed();});
+  filt();addSpeed();extras();});
  buildDays();ui();wx();}
 
 function sum(){const a=D.days.filter(x=>on.has(x[0]));$('sum').textContent=`${a.length} of ${D.days.length} days · ${a.reduce((n,x)=>n+x[1].length,0)} runs`}
@@ -128,5 +136,39 @@ async function imp(files){const got=[],b=$('imp');b.textContent='Reading…';
  if(got.length){got.forEach(add);try{localStorage.setItem('bv_imports',JSON.stringify([...JSON.parse(localStorage.getItem('bv_imports')||'[]').filter(o=>!got.some(g=>g[0]==o[0])),...got]))}catch(e){}refresh();b.textContent=`Added ${got.length} day${got.length>1?'s':''} ✓`}else b.textContent='No runs found';setTimeout(()=>b.textContent='+ Add KMZ',2200)}
 $('imp').onclick=()=>$('fi').click();$('fi').onchange=e=>{imp([...e.target.files]);e.target.value=''};
 addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();imp([...e.dataTransfer.files])});
+
+let FC,WG,hr=0,hl=0,wOn=false,sunOn=false,PT=[];const LA=[38.44,38.47,38.50,38.53],LO=[-120.10,-120.07,-120.04,-120.01,-119.98],HL=['10','80','180'];
+const cmp=d=>['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'][Math.round(d/22.5)%16];
+function sunPos(ms){const r=Math.PI/180,d=ms/864e5-10957.5,M=r*(357.5291+.98560028*d),C=r*(1.9148*Math.sin(M)+.02*Math.sin(2*M)),L=M+C+r*102.9372+Math.PI,e=r*23.4397,dec=Math.asin(Math.sin(L)*Math.sin(e)),ra=Math.atan2(Math.sin(L)*Math.cos(e),Math.cos(L)),la=r*38.49,H=r*(280.16+360.9856235*d)-r*120.04-ra;
+ return{alt:Math.asin(Math.sin(la)*Math.sin(dec)+Math.cos(la)*Math.cos(dec)*Math.cos(H))/r,az:((Math.atan2(Math.sin(H),Math.cos(H)*Math.sin(la)-Math.tan(dec)*Math.cos(la))/r+180)%360+360)%360}}
+async function fcLoad(){try{const la=[],lo=[];LA.forEach(y=>LO.forEach(x=>{la.push(y);lo.push(x)}));
+ const q='&timeformat=unixtime&timezone=America/Los_Angeles&forecast_days=2';
+ const [a,g]=await Promise.all([fetch('https://api.open-meteo.com/v1/forecast?latitude=38.49&longitude=-120.04&elevation=2300&hourly=temperature_2m,snowfall,cloud_cover&daily=sunrise,sunset&temperature_unit=fahrenheit&precipitation_unit=inch'+q).then(r=>r.json()),fetch(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&hourly=${HL.flatMap(h=>['wind_speed_'+h+'m','wind_direction_'+h+'m'])}&wind_speed_unit=ms`+q).then(r=>r.json())]);
+ FC=a;WG=g;const n=Date.now()/1000;hr=Math.max(0,a.hourly.time.findIndex(t=>t>=n-1800));$('tm').max=a.hourly.time.length-1;$('tm').value=hr;fcShow()}catch(e){$('ft').textContent='Forecast unavailable'}}
+function fcShow(){if(!FC)return;const H=FC.hourly,t=new Date(H.time[hr]*1e3),s=sunPos(t.getTime()),w=WG?wv(-120.04,38.49):null,f=x=>new Date(x*1e3).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+ $('ft').textContent=t.toLocaleString([],{weekday:'short',hour:'numeric'})+` · ${Math.round(H.temperature_2m[hr])}°F`;$('sa').style.transform=`rotate(${s.az-90}deg)`;$('sa').style.opacity=s.alt>0?1:.3;
+ let wd='';if(w){const sp=Math.hypot(w[0],w[1]),dir=(Math.atan2(-w[0],-w[1])*180/Math.PI+360)%360;wd=` · wind ${Math.round(sp*2.237)} mph from ${cmp(dir)}`}
+ $('fs').innerHTML=`Sun ${s.alt>0?Math.round(s.alt)+'° up, bearing '+Math.round(s.az)+'°':'below horizon'}${wd}<br>Snow ${H.snowfall[hr]}" · cloud ${H.cloud_cover[hr]}% · rise ${f(FC.daily.sunrise[0])}, set ${f(FC.daily.sunset[0])}`;sunApply()}
+function sunApply(){if(!map.getLayer('hill'))return;const s=sunPos(FC?FC.hourly.time[hr]*1e3:Date.now());
+ map.setPaintProperty('hill','hillshade-illumination-direction',sunOn?s.az:335);map.setPaintProperty('hill','hillshade-exaggeration',sunOn?(s.alt>0?.95-.5*Math.sin(s.alt*Math.PI/180):.1):.35);
+ ['sat','topo'].forEach(l=>map.setPaintProperty(l,'raster-brightness-max',sunOn&&s.alt<=0?.4:1))}
+function wv(lng,lat){const fy=(lat-LA[0])/(LA[3]-LA[0])*3,fx=(lng-LO[0])/(LO[4]-LO[0])*4;if(fy<-.5||fy>3.5||fx<-.5||fx>4.5)return null;
+ const y=Math.min(2.999,Math.max(0,fy)),x=Math.min(3.999,Math.max(0,fx)),i=y|0,j=x|0,ty=y-i,tx=x-j,h=HL[hl],g=(a,b)=>{const r=WG[a*5+b].hourly,s=r['wind_speed_'+h+'m'][hr],d=r['wind_direction_'+h+'m'][hr]*Math.PI/180;return[-s*Math.sin(d),-s*Math.cos(d)]},p=[g(i,j),g(i,j+1),g(i+1,j),g(i+1,j+1)];
+ return[0,1].map(k=>(p[0][k]*(1-tx)+p[1][k]*tx)*(1-ty)+(p[2][k]*(1-tx)+p[3][k]*tx)*ty)}
+const wc=$('wcv'),wx2=wc.getContext('2d');
+function wsize(){const r=devicePixelRatio||1,c=map.getContainer();wc.width=c.clientWidth*r;wc.height=c.clientHeight*r;wx2.setTransform(r,0,0,r,0,0)}
+function spawn(p){const b=map.getBounds();p.lng=b.getWest()+Math.random()*(b.getEast()-b.getWest());p.lat=b.getSouth()+Math.random()*(b.getNorth()-b.getSouth());p.age=Math.random()*60|0}
+function wloop(){if(!wOn)return;requestAnimationFrame(wloop);if(!WG)return;const W=wc.clientWidth,Hh=wc.clientHeight;wx2.globalCompositeOperation='destination-out';wx2.fillStyle='rgba(0,0,0,.1)';wx2.fillRect(0,0,W,Hh);wx2.globalCompositeOperation='source-over';wx2.lineWidth=1.6;
+ const mpp=78271.5*Math.cos(38.49*Math.PI/180)/2**map.getZoom(),lift=HL[hl]/mpp*Math.cos(map.getPitch()*Math.PI/180)*2;
+ if(!PT.length)for(let i=0;i<900;i++){const p={};spawn(p);PT.push(p)}
+ PT.forEach(p=>{const w=wv(p.lng,p.lat);if(!w||p.age++>110){spawn(p);return}const a=map.project([p.lng,p.lat]),s=Math.hypot(w[0],w[1]),b={x:a.x+w[0]*.55,y:a.y-w[1]*.55},u=map.unproject([b.x,b.y]);
+  wx2.strokeStyle=`hsl(${220-Math.min(s*2.237,40)*5.5} 95% 62%)`;wx2.beginPath();wx2.moveTo(a.x,a.y-lift);wx2.lineTo(b.x,b.y-lift);wx2.stroke();p.lng=u.lng;p.lat=u.lat})}
+function windSet(v){wOn=v;wc.style.display=v?'block':'none';$('wh').style.display=v?'flex':'none';if(v){wsize();PT=[];wloop()}else wx2.clearRect(0,0,wc.width,wc.height);fcShow()}
+$('lw').onchange=e=>windSet(e.target.checked);$('lsun').onchange=e=>{sunOn=e.target.checked;sunApply()};
+$('tm').oninput=e=>{hr=+e.target.value;fcShow()};
+{const wh=$('wh'),pl=wh.querySelector('.pill');wh.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{hl=i;wh.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));pl.style.transform=`translateX(${i*100}%)`;PT=[];wx2.clearRect(0,0,wc.width,wc.height);fcShow()})}
+addEventListener('resize',()=>wOn&&wsize());
+function extras(){wsize();['movestart','zoomstart','pitchstart','rotatestart'].forEach(ev=>map.on(ev,()=>wx2.clearRect(0,0,wc.width,wc.height)));
+ const cn=map.getCanvasContainer();cn.addEventListener('mousedown',e=>{if(!e.shiftKey||e.button)return;e.stopPropagation();e.preventDefault();let x=e.clientX,y=e.clientY;const mv=v=>{map.setBearing(map.getBearing()-(v.clientX-x)*.4);map.setPitch(Math.max(0,Math.min(80,map.getPitch()-(v.clientY-y)*.4)));x=v.clientX;y=v.clientY};addEventListener('mousemove',mv);addEventListener('mouseup',()=>removeEventListener('mousemove',mv),{once:true})},true);fcLoad()}
 $('rf').onclick=wx;
 </script></body></html>
